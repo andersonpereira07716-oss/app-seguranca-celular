@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Central de Monitoramento - Segurança Pública</title>
+    <style>
+        body { font-family: Arial, sans-serif; background-color: #0b132b; color: white; padding: 20px; }
+        .painel { max-width: 900px; margin: 0 auto; background: #1c2541; padding: 30px; border-radius: 10px; box-shadow: 0px 4px 15px rgba(0,0,0,0.5); }
+        h1 { border-bottom: 2px solid #4a90e2; padding-bottom: 10px; color: #4a90e2; display: flex; justify-content: space-between; align-items: center; }
+        .status-badge { font-size: 14px; background: #5bc0be; color: #0b132b; padding: 5px 10px; border-radius: 20px; }
+        table { width: 100%; border-collapse: collapse; margin-top: 20px; background: #0b132b; border-radius: 5px; overflow: hidden; }
+        th, td { padding: 12px; text-align: left; border-bottom: 1px solid #1c2541; }
+        th { background-color: #3a506b; color: #5bc0be; }
+        tr:hover { background-color: #162238; }
+        .badge-tipo { padding: 3px 8px; border-radius: 4px; font-weight: bold; font-size: 12px; }
+        .tipo-normal { background: #f0ad4e; color: black; }
+        .tipo-silencioso { background: #d9534f; color: white; animation: piscar 1s infinite; }
+        .btn-bo { background-color: #4a90e2; color: white; border: none; padding: 6px 12px; border-radius: 4px; cursor: pointer; font-weight: bold; }
+        .btn-bo:hover { background-color: #357abd; }
+        .btn-mapa { background-color: #5bc0be; color: #0b132b; border: none; padding: 6px 12px; border-radius: 4px; cursor: pointer; font-weight: bold; margin-right: 5px; text-decoration: none; display: inline-block; font-size: 13px; }
+        .btn-mapa:hover { background-color: #46a19f; }
+        @keyframes piscar { 0% { opacity: 1; } 50% { opacity: 0.5; } 100% { opacity: 1; } }
+        .sem-ocorrencia { text-align: center; padding: 30px; color: #657786; font-style: italic; }
+    </style>
+</head>
+<body>
+
+    <div class="painel">
+        <h1>Centro de Operações Policiais <span class="status-badge">📡 Online e Monitorando</span></h1>
+        <p>Abaixo estão listados os gatilhos e alertas de roubo de celulares emitidos em tempo real na região:</p>
+
+        <table>
+            <thead>
+                <tr>
+                    <th>Horário</th>
+                    <th>IMEI do Aparelho</th>
+                    <th>Tipo de Alerta</th>
+                    <th>Ações Estratégicas</th>
+                </tr>
+            </thead>
+            <tbody id="listaOcorrencias">
+                <tr id="linhaVazia">
+                    <td colspan="4" class="sem-ocorrencia">Nenhum roubo ou furto registrado até o momento. Sistema estável.</td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+
+    <script>
+        // Escuta o mesmo canal de comunicação criado no celular do cidadão
+        const canalPolicia = new BroadcastChannel('central_seguranca');
+
+        canalPolicia.onmessage = function(evento) {
+            const dados = evento.data;
+            
+            // Remove a mensagem de tabela vazia caso seja o primeiro roubo registrado
+            const linhaVazia = document.getElementById("linhaVazia");
+            if (linhaVazia) { linhaVazia.remove(); }
+
+            const tabela = document.getElementById("listaOcorrencias");
+            const novaLinha = document.createElement("tr");
+
+            // Configura a classe de perigo dependendo do botão apertado pela vítima
+            const classeClasse = dados.tipo === "Pânico Silencioso" ? "tipo-silencioso" : "tipo-normal";
+
+            // Cria o link para o mapa real do Google Maps usando as coordenadas capturadas
+            const linkMapa = `https://google.com{dados.lat},${dados.lon}`;
+
+            novaLinha.innerHTML = `
+                <td>${dados.dataHora}</td>
+                <td><strong>${dados.imei}</strong></td>
+                <td><span class="badge-tipo ${classeClasse}">${dados.tipo}</span></td>
+                <td>
+                    <a href="${linkMapa}" target="_blank" class="btn-mapa">🗺 Rastrear no Mapa</a>
+                    <button class="btn-bo" onclick="baixarBoletimOcorrencia('${dados.dataHora}', '${dados.imei}', '${dados.tipo}', '${dados.lat}', '${dados.lon}', '${dados.contato}')">📄 Gerar BO</button>
+                </td>
+            `;
+
+            // Adiciona a nova ocorrência no topo da tabela policial
+            tabela.insertBefore(novaLinha, tabela.firstChild);
+        };
+
+        // Função responsável por construir e fazer o download do arquivo .txt do BO
+        function baixarBoletimOcorrencia(dataHora, imei, tipo, lat, lon, contato) {
+            const textoBO = `===========================================================
+    SECRETARIA DE ESTADO DE SEGURANÇA PÚBLICA
+    POLÍCIA CIVIL - DEPARTAMENTO DE CRIMES CIBERNÉTICOS
+===========================================================
+BOLETIM DE OCORRÊNCIA DIGITAL - FURTO/ROUBO DE DISPOSITIVO
+
+[DADOS DA OCORRÊNCIA]
+Data/Hora do Registro: ${dataHora}
+Natureza do Alerta:    ${tipo.toUpperCase()}
+Status do Aparelho:   BLOQUEIO SOLICITADO VIA IMEI
+
+[DADOS DO DISPOSITIVO ELETRÔNICO]
+Identificador Técnico (IMEI): ${imei}
+Contato de Emergência Vinculado: ${contato}
+
+[GEOLOCALIZAÇÃO DO INFRAÇÃO (GPS)]
+Latitude Registrada:  ${lat}
+Longitude Registrada: ${lon}
+Link de Rastreamento Policial: https://google.com{lat},${lon}
+
+===========================================================
+[DIRETRIZES IMEDIATAS PARA A VTR]
+1. Encaminhar guarnição ao quadrante geográfico indicado.
+2. Inserir o IMEI no cadastro nacional de aparelhos impedidos.
+===========================================================`;
+
+            // Transforma o texto simples em um arquivo baixável pelo navegador
+            const blob = new Blob([textoBO], { type: "text/plain;charset=utf-8" });
+            const linkDownload = document.createElement("a");
+            linkDownload.href = URL.createObjectURL(blob);
+            linkDownload.download = `BO_IMEI_${imei}.txt`;
+            
+            // Dispara o download automático do arquivo
+            linkDownload.click();
+        }
+    </script>
+</body>
+</html>

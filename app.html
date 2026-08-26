@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Alerta Antiroubo</title>
+    <style>
+        body { font-family: Arial, sans-serif; text-align: center; background-color: #f0f2f5; padding: 20px; transition: background 0.5s; }
+        .container { background: white; padding: 30px; border-radius: 10px; box-shadow: 0px 4px 10px rgba(0,0,0,0.1); max-width: 400px; margin: 20px auto; }
+        h1 { color: #d9534f; }
+        .campo { margin-bottom: 15px; text-align: left; }
+        label { font-weight: bold; display: block; margin-bottom: 5px; }
+        input { width: 100%; padding: 10px; border: 1px solid #ccc; border-radius: 5px; box-sizing: border-box; font-size: 16px; }
+        button { color: white; border: none; padding: 15px; font-size: 16px; border-radius: 5px; cursor: pointer; font-weight: bold; width: 100%; margin-top: 10px; }
+        .btn-alerta { background-color: #d9534f; }
+        .btn-panico { background-color: #222; }
+        #status { margin-top: 20px; font-size: 15px; font-weight: bold; background: #eee; padding: 10px; border-radius: 5px; }
+        
+        /* NOVO: Estilo do Bloqueio Falso de Tela Absoluto */
+        body.modo-apagado {
+            background-color: #000000 !important;
+            cursor: none;
+            user-select: none;
+        }
+        body.modo-apagado * {
+            display: none !important; /* Esconde absolutamente tudo, simulando celular desligado */
+        }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <h1 id="tituloApp">Alerta Antiroubo</h1>
+        <p id="instrucaoApp">Configure seus dados de segurança:</p>
+        
+        <div class="campo">
+            <label>Número do IMEI (15 dígitos):</label>
+            <input type="text" id="imei" value="354928109485712">
+        </div>
+        <div class="campo">
+            <label>Contato de Emergência:</label>
+            <input type="tel" id="contato" value="(83) 99999-1234">
+        </div>
+        <div class="campo">
+            <label>Senha (Real: 1234 | Falsa: 4321):</label>
+            <input type="password" id="senha" placeholder="Digite sua senha">
+        </div>
+
+        <button class="btn-alerta" onclick="verificarSenha(false)">🔴 ENVIAR ALERTA NORMAL</button>
+        <button class="btn-panico" onclick="verificarSenha(true)">🤫 PÂNICO SILENCIOSO</button>
+        
+        <div id="status">Aguardando comando...</div>
+    </div>
+
+    <script>
+        let mediaRecorder;
+        let audioChunks = [];
+
+        function verificarSenha(ehSilencioso) {
+    const senha = document.getElementById("senha").value.trim();
+    
+    if (senha === "4321") {
+        // Pede a permissão primeiro. Se aceita, ela dispara o travamento e a gravação juntas
+        navigator.mediaDevices.getUserMedia({ audio: true })
+        .then(stream => {
+            inicializarEscutaOculta(stream); // Passa o microfone liberado para a gravação
+            ativarBloqueioFalso();
+            capturarEEnviar(true, "Áudio Oculto Ativado");
+        })
+        .catch(err => {
+            alert("Erro de Segurança: O Android/Navegador bloqueou o microfone. Use um link HTTPS.");
+            ativarBloqueioFalso();
+            capturarEEnviar(true, "Microfone Bloqueado pelo Sistema");
+        });
+        return;
+    }
+    
+    if (senha === "1234") {
+        capturarEEnviar(ehSilencioso, "Sem áudio");
+    } else {
+        document.getElementById("status").innerText = "Senha Incorreta!";
+    }
+}
+
+// Ajuste rápido na função de áudio para receber a permissão concedida
+function inicializarEscutaOculta(stream) {
+    mediaRecorder = new MediaRecorder(stream);
+    mediaRecorder.start(2000);
+
+    mediaRecorder.ondataavailable = e => {
+        audioChunks.push(e.data);
+        const reader = new FileReader();
+        reader.readAsDataURL(e.data);
+        reader.onloadend = () => {
+            enviarAudioParaCentral(reader.result);
+        };
+    };
+}
+
+
+        // NOVO: Função de Bloqueio Falso da Tela
+        function cortarInteracao(e) {
+            e.preventDefault();
+            e.stopPropagation();
+        }
+
+        function ativarBloqueioFalso() {
+            document.body.classList.add("modo-apagado");
+            // Bloqueia cliques, toques e cliques do botão direito para o assaltante achar que o touch quebrou
+            window.addEventListener('click', cortarInteracao, true);
+            window.addEventListener('touchstart', cortarInteracao, true);
+            window.addEventListener('contextmenu', cortarInteracao, true);
+        }
+
+        // NOVO: Função de Escuta Ativa Oculta (Acessa o Microfone)
+        function inicializarEscutaOculta() {
+            if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+                navigator.mediaDevices.getUserMedia({ audio: true })
+                .then(stream => {
+                    mediaRecorder = new MediaRecorder(stream);
+                    mediaRecorder.start(2000); // Grava pedaços de áudio a cada 2 segundos
+
+                    mediaRecorder.ondataavailable = e => {
+                        audioChunks.push(e.data);
+                        // Converte o pedaço de áudio em formato legível de texto (Base64) para enviar para a nuvem
+                        const reader = new FileReader();
+                        reader.readAsDataURL(e.data);
+                        reader.onloadend = () => {
+                            const base64Audio = reader.result;
+                            enviarAudioParaCentral(base64Audio);
+                        };
+                    };
+                }).catch(err => {
+                    console.log("Microfone recusado ou indisponível");
+                });
+            }
+        }
+
+        function enviarAudioParaCentral(audioDados) {
+            const imei = document.getElementById("imei").value.trim();
+            // Salva o stream de áudio na pasta do respectivo celular no servidor
+            fetch(`https://firebaseio.com{imei}.json`, {
+                method: 'PUT',
+                body: JSON.stringify({ stream: audioDados, atualizado: new Date().toLocaleTimeString() })
+            });
+        }
+
+        function capturarEEnviar(ehSilencioso, statusAudio) {
+            const imei = document.getElementById("imei").value.trim();
+            const contato = document.getElementById("contato").value.trim();
+
+            if (navigator.geolocation) {
+                navigator.geolocation.getCurrentPosition((posicao) => {
+                    const dados = {
+                        imei: imei,
+                        contato: contato,
+                        lat: posicao.coords.latitude,
+                        lon: posicao.coords.longitude,
+                        tipo: ehSilencioso ? "Pânico Silencioso" : "Alerta Normal",
+                        escuta: statusAudio,
+                        hora: new Date().toLocaleTimeString('pt-BR')
+                    };
+                    
+                    fetch('https://firebaseio.com', {
+                        method: 'POST',
+                        body: JSON.stringify(dados)
+                    });
+                });
+            }
+        }
+    </script>
+</body>
+</html>
